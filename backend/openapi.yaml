@@ -1,0 +1,219 @@
+openapi: 3.0.3
+info:
+  title: Mini Parcel & Status Tracker API
+  version: 1.0.0
+  description: |
+    บันทึกและติดตามสถานะพัสดุ
+
+    ลำดับสถานะ: `PENDING -> PACKED -> SHIPPED -> DELIVERED`
+    ยกเลิก (`CANCELLED`) ได้เฉพาะตอน `PENDING` หรือ `PACKED`
+servers:
+  - url: /
+# API นี้ไม่มี auth
+security: []
+paths:
+  /parcels:
+    post:
+      summary: สร้างพัสดุใหม่
+      description: ระบบออกเลข tracking ให้ และสถานะเริ่มที่ PENDING เสมอ
+      operationId: createParcel
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateParcelInput" }
+      responses:
+        "201":
+          description: สร้างสำเร็จ
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Parcel" }
+        "400":
+          description: ข้อมูลไม่ครบหรือรูปแบบผิด
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: "กรุณากรอก sender_name" }
+        "409":
+          description: เลข tracking ซ้ำ
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: "เลข tracking ซ้ำ กรุณาลองใหม่" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "503":
+          description: เลข tracking ของวันนี้เต็มแล้ว
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: "เลข tracking ของวันนี้เต็มแล้ว" }
+    get:
+      summary: ดึงรายการพัสดุ
+      description: เรียงจากใหม่ไปเก่า หน้าที่เกินหน้าสุดท้ายได้ items ว่าง
+      operationId: listParcels
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 1000000, default: 1 }
+        - name: page_size
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 10 }
+        - name: status
+          in: query
+          description: ไม่ใส่ = ทุกสถานะ
+          schema: { $ref: "#/components/schemas/Status" }
+      responses:
+        "200":
+          description: รายการของหน้านั้น
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ParcelList" }
+        "400":
+          description: query ไม่ถูกต้อง
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: "page_size ต้องเป็นตัวเลข 1 ถึง 100" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /parcels/{id}:
+    get:
+      summary: ดูรายละเอียดพัสดุ
+      description: อ่านจาก Redis ก่อน ไม่เจอจึงอ่าน Postgres ดูผลได้จาก header X-Cache
+      operationId: getParcel
+      parameters:
+        - $ref: "#/components/parameters/ParcelID"
+      responses:
+        "200":
+          description: พบพัสดุ
+          headers:
+            X-Cache:
+              description: HIT = ได้จาก Redis, MISS = ได้จาก Postgres
+              schema: { type: string, enum: [HIT, MISS] }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Parcel" }
+        "400": { $ref: "#/components/responses/BadID" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /parcels/{id}/status:
+    patch:
+      summary: เปลี่ยนสถานะพัสดุ
+      operationId: updateParcelStatus
+      parameters:
+        - $ref: "#/components/parameters/ParcelID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { $ref: "#/components/schemas/Status" }
+            example: { status: PACKED }
+      responses:
+        "200":
+          description: เปลี่ยนสำเร็จ
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Parcel" }
+              example:
+                id: 1
+                tracking_number: TH20261218A000001
+                sender_name: วิชัย
+                receiver_name: สมชาย
+                destination: เชียงใหม่
+                status: PACKED
+                allowed_next_statuses: [SHIPPED, CANCELLED]
+                created_at: "2026-12-18T03:21:00Z"
+                updated_at: "2026-12-18T04:00:00Z"
+        "400":
+          description: id, JSON หรือ status ไม่ถูกต้อง
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: "status ต้องเป็น PENDING, PACKED, SHIPPED, DELIVERED หรือ CANCELLED" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: ผิดกฎสถานะ หรือมีคนเปลี่ยนไปก่อน
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                invalidTransition:
+                  summary: ข้ามขั้น ย้อนกลับ หรือเป็นสถานะสุดท้ายแล้ว
+                  value: { error: "เปลี่ยนสถานะจาก PENDING เป็น SHIPPED ไม่ได้" }
+                concurrentChange:
+                  summary: มีคนเปลี่ยนสถานะไปก่อน
+                  value: { error: "สถานะของพัสดุนี้เปลี่ยนไปแล้ว กรุณาโหลดใหม่" }
+        "500": { $ref: "#/components/responses/InternalError" }
+components:
+  parameters:
+    ParcelID:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer, format: int64, minimum: 1 }
+      example: 1
+  responses:
+    BadID:
+      description: id ไม่ถูกต้อง
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: "id ต้องเป็นตัวเลขตั้งแต่ 1 ขึ้นไป" }
+    NotFound:
+      description: ไม่พบพัสดุ
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: "ไม่พบพัสดุ" }
+    InternalError:
+      description: ระบบมีปัญหา
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: "เกิดข้อผิดพลาดในระบบ กรุณาลองใหม่" }
+  schemas:
+    Status:
+      type: string
+      enum: [PENDING, PACKED, SHIPPED, DELIVERED, CANCELLED]
+    CreateParcelInput:
+      type: object
+      required: [sender_name, receiver_name, destination]
+      properties:
+        sender_name: { type: string, minLength: 1, maxLength: 200, example: วิชัย }
+        receiver_name: { type: string, minLength: 1, maxLength: 200, example: สมชาย }
+        destination: { type: string, minLength: 1, maxLength: 200, example: เชียงใหม่ }
+    Parcel:
+      type: object
+      required: [id, tracking_number, sender_name, receiver_name, destination, status, allowed_next_statuses, created_at, updated_at]
+      properties:
+        id: { type: integer, format: int64, example: 1 }
+        tracking_number: { type: string, example: TH20261218A000001 }
+        sender_name: { type: string, example: วิชัย }
+        receiver_name: { type: string, example: สมชาย }
+        destination: { type: string, example: เชียงใหม่ }
+        status: { $ref: "#/components/schemas/Status" }
+        allowed_next_statuses:
+          type: array
+          description: สถานะที่เปลี่ยนต่อได้ สถานะสุดท้ายได้ array ว่าง
+          items: { $ref: "#/components/schemas/Status" }
+          example: [PACKED, CANCELLED]
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    ParcelList:
+      type: object
+      required: [items, page, page_size, total]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Parcel" }
+        page: { type: integer, example: 1 }
+        page_size: { type: integer, example: 10 }
+        total: { type: integer, description: จำนวนทั้งหมดตามตัวกรอง, example: 42 }
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
