@@ -29,8 +29,8 @@ export default function ParcelCreatePage() {
   }
 
   return (
-    <Card title="สร้างพัสดุใหม่" style={{ maxWidth: 560 }}>
-      <Form<CreateParcelInput> layout="vertical" onFinish={save} disabled={isSaving}>
+    <Card title="สร้างพัสดุใหม่">
+      <Form<CreateParcelInput> layout="vertical" onFinish={save} disabled={isSaving} style={{ maxWidth: 560 }}>
         {FIELDS.map(({ name, label }) => (
           <Form.Item
             key={name}
