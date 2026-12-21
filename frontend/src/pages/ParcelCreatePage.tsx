@@ -6,7 +6,7 @@ import { createParcel, errorMessage, type CreateParcelInput } from '../api'
 const FIELDS: { name: keyof CreateParcelInput; label: string }[] = [
   { name: 'sender_name', label: 'ชื่อผู้ส่ง' },
   { name: 'receiver_name', label: 'ชื่อผู้รับ' },
-  { name: 'destination', label: 'ปลายทาง' },
+  { name: 'destination', label: 'ที่อยู่' },
 ]
 
 export default function ParcelCreatePage() {

@@ -97,7 +97,7 @@ export default function ParcelDetailPage() {
             { key: 'id', label: 'ID', children: parcelData.id },
             { key: 'sender', label: 'ผู้ส่ง', children: parcelData.sender_name },
             { key: 'receiver', label: 'ผู้รับ', children: parcelData.receiver_name },
-            { key: 'destination', label: 'ปลายทาง', children: parcelData.destination },
+            { key: 'destination', label: 'ที่อยู่', children: parcelData.destination },
             { key: 'created', label: 'สร้างเมื่อ', children: formatDate(parcelData.created_at) },
             { key: 'updated', label: 'แก้ไขล่าสุด', children: formatDate(parcelData.updated_at) },
           ]}

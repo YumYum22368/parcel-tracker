@@ -82,7 +82,7 @@ export default function ParcelListPage() {
     { title: 'Tracking', dataIndex: 'tracking_number' },
     { title: 'ผู้ส่ง', dataIndex: 'sender_name', ellipsis: true },
     { title: 'ผู้รับ', dataIndex: 'receiver_name', ellipsis: true },
-    { title: 'ปลายทาง', dataIndex: 'destination', ellipsis: true },
+    { title: 'ที่อยู่', dataIndex: 'destination', ellipsis: true },
     { title: 'สถานะ', dataIndex: 'status', render: (value: ParcelStatus) => <StatusTag status={value} /> },
     {
       title: 'สร้างเมื่อ',
