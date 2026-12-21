@@ -118,7 +118,7 @@ export default function ParcelListPage() {
             ...PARCEL_STATUSES.map((s) => ({ value: s, label: s })),
           ]}
         />
-        <Button type="primary" icon={<PlusOutlined />} onClick={() => navigate('/parcels/new')}>
+        <Button type="primary" icon={<PlusOutlined />} onClick={() => navigate('/parcels/new', { state: { from: location.search } })}>
           สร้างพัสดุ
         </Button>
       </Flex>
