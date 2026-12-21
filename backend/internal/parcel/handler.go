@@ -29,7 +29,8 @@ type Repository interface {
 	// Get คืน ErrNotFound ถ้าไม่มี id นี้
 	Get(ctx context.Context, id int64) (Parcel, error)
 	// UpdateStatus เปลี่ยนเฉพาะเมื่อสถานะใน DB ยังเป็น from ไม่งั้นคืน ErrStatusConflict
-	UpdateStatus(ctx context.Context, id int64, from, to Status) (Parcel, error)
+	// reason เก็บเฉพาะตอนยกเลิก สถานะอื่นส่ง nil
+	UpdateStatus(ctx context.Context, id int64, from, to Status, reason *string) (Parcel, error)
 }
 
 // Cache คือสิ่งที่ handler ต้องการจาก Redis ค่า bool ของ Get บอกว่าเจอหรือไม่
@@ -144,6 +145,7 @@ func (h *Handler) updateStatus(c echo.Context) error {
 	}
 	var body struct {
 		Status string `json:"status"`
+		Reason string `json:"reason"`
 	}
 	if err := readJSON(c, &body); err != nil {
 		return writeError(c, err)
@@ -151,6 +153,14 @@ func (h *Handler) updateStatus(c echo.Context) error {
 	next, err := requireStatus(body.Status)
 	if err != nil {
 		return writeError(c, err)
+	}
+	var reason *string // nil = ไม่เก็บเหตุผล
+	if next == StatusCancelled {
+		text, err := cleanText("reason", body.Reason)
+		if err != nil {
+			return writeError(c, err)
+		}
+		reason = &text
 	}
 	ctx := c.Request().Context()
 
@@ -165,7 +175,7 @@ func (h *Handler) updateStatus(c echo.Context) error {
 	}
 
 	// ส่งสถานะเดิมไปด้วย ถ้ามีคนเปลี่ยนตัดหน้า DB จะไม่อัปเดตและได้ ErrStatusConflict
-	updated, err := h.repo.UpdateStatus(ctx, id, current.Status, next)
+	updated, err := h.repo.UpdateStatus(ctx, id, current.Status, next, reason)
 	if err != nil {
 		return writeError(c, err)
 	}

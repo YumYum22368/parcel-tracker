@@ -55,12 +55,13 @@ func (r *fakeRepo) Get(_ context.Context, id int64) (Parcel, error) {
 	return p, nil
 }
 
-func (r *fakeRepo) UpdateStatus(_ context.Context, id int64, _, to Status) (Parcel, error) {
+func (r *fakeRepo) UpdateStatus(_ context.Context, id int64, _, to Status, reason *string) (Parcel, error) {
 	if r.updateErr != nil {
 		return Parcel{}, r.updateErr
 	}
 	p := r.parcels[id]
 	p.Status = to
+	p.CancelReason = reason
 	r.parcels[id] = p
 	return p, nil
 }
@@ -248,7 +249,7 @@ func TestPatch_RejectsInvalidTransition(t *testing.T) {
 	if !strings.Contains(msg, "PENDING") || !strings.Contains(msg, "SHIPPED") {
 		t.Errorf("ข้อความต้องบอกทั้งสองสถานะ: %s", msg)
 	}
-	wantError(t, send(e, http.MethodPatch, "/parcels/2/status", `{"status":"CANCELLED"}`), http.StatusConflict)
+	wantError(t, send(e, http.MethodPatch, "/parcels/2/status", `{"status":"CANCELLED","reason":"ลูกค้าขอยกเลิก"}`), http.StatusConflict)
 
 	if repo.parcels[1].Status != StatusPending || repo.parcels[2].Status != StatusDelivered {
 		t.Error("สถานะต้องไม่เปลี่ยนเมื่อคำขอผิดกฎ")
@@ -288,11 +289,43 @@ func TestPatch_SuccessClearsCache(t *testing.T) {
 func TestPatch_IgnoresStaleCache(t *testing.T) {
 	e, _, cache := newTestAPI(StatusShipped)
 	cache.items[1] = Parcel{ID: 1, Status: StatusPending}
-	wantError(t, send(e, http.MethodPatch, "/parcels/1/status", `{"status":"CANCELLED"}`), http.StatusConflict)
+	wantError(t, send(e, http.MethodPatch, "/parcels/1/status", `{"status":"CANCELLED","reason":"ลูกค้าขอยกเลิก"}`), http.StatusConflict)
 }
 
 func TestPatch_WorksWhenCacheIsDown(t *testing.T) {
 	e, _, cache := newTestAPI(StatusPending)
 	cache.err = errors.New("redis down")
 	wantOK(t, send(e, http.MethodPatch, "/parcels/1/status", `{"status":"PACKED"}`))
+}
+
+func TestPatch_CancelRequiresReason(t *testing.T) {
+	e, repo, _ := newTestAPI(StatusPending)
+	for _, body := range []string{`{"status":"CANCELLED"}`, `{"status":"CANCELLED","reason":"   "}`} {
+		wantError(t, send(e, http.MethodPatch, "/parcels/1/status", body), http.StatusBadRequest)
+	}
+	long := `{"status":"CANCELLED","reason":"` + strings.Repeat("ก", 201) + `"}`
+	wantError(t, send(e, http.MethodPatch, "/parcels/1/status", long), http.StatusBadRequest)
+	if repo.parcels[1].Status != StatusPending {
+		t.Error("ไม่มีเหตุผล ต้องไม่ยกเลิก")
+	}
+}
+
+func TestPatch_CancelStoresTrimmedReason(t *testing.T) {
+	e, _, _ := newTestAPI(StatusPacked)
+	rec := send(e, http.MethodPatch, "/parcels/1/status", `{"status":"CANCELLED","reason":"  ลูกค้าขอยกเลิก  "}`)
+	wantOK(t, rec)
+	got := decode[ParcelResponse](t, rec)
+	if got.Status != StatusCancelled || got.CancelReason == nil || *got.CancelReason != "ลูกค้าขอยกเลิก" {
+		t.Errorf("ได้ status %s เหตุผล %v", got.Status, got.CancelReason)
+	}
+}
+
+// เหตุผลมีความหมายเฉพาะตอนยกเลิก สถานะอื่นส่งมาก็ไม่เก็บ
+func TestPatch_ReasonIgnoredForOtherStatuses(t *testing.T) {
+	e, _, _ := newTestAPI(StatusPending)
+	rec := send(e, http.MethodPatch, "/parcels/1/status", `{"status":"PACKED","reason":"x"}`)
+	wantOK(t, rec)
+	if got := decode[ParcelResponse](t, rec).CancelReason; got != nil {
+		t.Errorf("เหตุผลต้องเป็น null, ได้ %q", *got)
+	}
 }

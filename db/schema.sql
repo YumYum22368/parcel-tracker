@@ -9,6 +9,7 @@ CREATE TABLE parcels (
     destination     TEXT NOT NULL,
     status          TEXT NOT NULL DEFAULT 'PENDING'
         CHECK (status IN ('PENDING', 'PACKED', 'SHIPPED', 'DELIVERED', 'CANCELLED')),
+    cancel_reason   TEXT, -- มีค่าเฉพาะพัสดุที่ยกเลิก
     created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );

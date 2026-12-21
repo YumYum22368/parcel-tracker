@@ -110,7 +110,17 @@ paths:
               required: [status]
               properties:
                 status: { $ref: "#/components/schemas/Status" }
-            example: { status: PACKED }
+                reason:
+                  type: string
+                  maxLength: 200
+                  description: เหตุผลที่ยกเลิก บังคับเมื่อ status เป็น CANCELLED สถานะอื่นไม่ใช้
+            examples:
+              pack:
+                summary: เปลี่ยนเป็น PACKED
+                value: { status: PACKED }
+              cancel:
+                summary: ยกเลิกพร้อมเหตุผล
+                value: { status: CANCELLED, reason: ลูกค้าขอยกเลิก }
       responses:
         "200":
           description: เปลี่ยนสำเร็จ
@@ -124,15 +134,22 @@ paths:
                 receiver_name: สมชาย
                 destination: เชียงใหม่
                 status: PACKED
+                cancel_reason: null
                 allowed_next_statuses: [SHIPPED, CANCELLED]
                 created_at: "2026-12-18T03:21:00Z"
                 updated_at: "2026-12-18T04:00:00Z"
         "400":
-          description: id, JSON หรือ status ไม่ถูกต้อง
+          description: id, JSON หรือ status ไม่ถูกต้อง หรือยกเลิกโดยไม่มีเหตุผล
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
-              example: { error: "status ต้องเป็น PENDING, PACKED, SHIPPED, DELIVERED หรือ CANCELLED" }
+              examples:
+                badStatus:
+                  summary: status ไม่ถูกต้อง
+                  value: { error: "status ต้องเป็น PENDING, PACKED, SHIPPED, DELIVERED หรือ CANCELLED" }
+                missingReason:
+                  summary: ยกเลิกโดยไม่มีเหตุผล
+                  value: { error: "กรุณากรอก reason" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409":
           description: ผิดกฎสถานะ หรือมีคนเปลี่ยนไปก่อน
@@ -187,7 +204,7 @@ components:
         destination: { type: string, minLength: 1, maxLength: 200, example: เชียงใหม่ }
     Parcel:
       type: object
-      required: [id, tracking_number, sender_name, receiver_name, destination, status, allowed_next_statuses, created_at, updated_at]
+      required: [id, tracking_number, sender_name, receiver_name, destination, status, cancel_reason, allowed_next_statuses, created_at, updated_at]
       properties:
         id: { type: integer, format: int64, example: 1 }
         tracking_number: { type: string, example: TH20261218A000001 }
@@ -195,6 +212,11 @@ components:
         receiver_name: { type: string, example: สมชาย }
         destination: { type: string, example: เชียงใหม่ }
         status: { $ref: "#/components/schemas/Status" }
+        cancel_reason:
+          type: string
+          nullable: true
+          description: เหตุผลที่ยกเลิก เป็น null ถ้ายังไม่ได้ยกเลิก
+          example: null
         allowed_next_statuses:
           type: array
           description: สถานะที่เปลี่ยนต่อได้ สถานะสุดท้ายได้ array ว่าง

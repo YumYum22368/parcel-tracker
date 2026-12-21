@@ -18,14 +18,16 @@ const (
 // Parcel คือพัสดุหนึ่งชิ้นตามที่เก็บใน DB
 // ข้อความใน `json:"..."` กำหนดชื่อ field ตอนแปลงเป็น JSON
 type Parcel struct {
-	ID             int64     `json:"id"`
-	TrackingNumber string    `json:"tracking_number"`
-	SenderName     string    `json:"sender_name"`
-	ReceiverName   string    `json:"receiver_name"`
-	Destination    string    `json:"destination"`
-	Status         Status    `json:"status"`
-	CreatedAt      time.Time `json:"created_at"`
-	UpdatedAt      time.Time `json:"updated_at"`
+	ID             int64  `json:"id"`
+	TrackingNumber string `json:"tracking_number"`
+	SenderName     string `json:"sender_name"`
+	ReceiverName   string `json:"receiver_name"`
+	Destination    string `json:"destination"`
+	Status         Status `json:"status"`
+	// pointer เพราะพัสดุที่ไม่ได้ยกเลิกไม่มีเหตุผล nil จะเป็น null ใน JSON และ NULL ใน DB
+	CancelReason *string   `json:"cancel_reason"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
 }
 
 // ParcelResponse คือสิ่งที่ API ตอบ: ทุก field ของ Parcel บวกสถานะที่เปลี่ยนต่อได้

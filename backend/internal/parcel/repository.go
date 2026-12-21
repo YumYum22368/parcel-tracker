@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-const parcelColumns = `id, tracking_number, sender_name, receiver_name, destination, status, created_at, updated_at`
+const parcelColumns = `id, tracking_number, sender_name, receiver_name, destination, status, cancel_reason, created_at, updated_at`
 
 const uniqueViolation = "23505" // รหัสของ Postgres เมื่อค่าซ้ำใน unique constraint
 
@@ -95,11 +95,11 @@ func (r *PgRepository) Get(ctx context.Context, id int64) (Parcel, error) {
 
 // UpdateStatus ใส่สถานะเดิมใน WHERE ถ้ามีคนเปลี่ยนไปก่อน จะไม่มีแถวไหนตรง
 // สองคำขอที่มาพร้อมกันจึงสำเร็จได้แค่คำขอเดียว
-func (r *PgRepository) UpdateStatus(ctx context.Context, id int64, from, to Status) (Parcel, error) {
+func (r *PgRepository) UpdateStatus(ctx context.Context, id int64, from, to Status, reason *string) (Parcel, error) {
 	p, err := scanParcel(r.pool.QueryRow(ctx, `
-		UPDATE parcels SET status = $1, updated_at = now()
+		UPDATE parcels SET status = $1, cancel_reason = $4, updated_at = now()
 		WHERE id = $2 AND status = $3
-		RETURNING `+parcelColumns, to, id, from))
+		RETURNING `+parcelColumns, to, id, from, reason))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Parcel{}, ErrStatusConflict
 	}
@@ -110,6 +110,6 @@ func (r *PgRepository) UpdateStatus(ctx context.Context, id int64, from, to Stat
 func scanParcel(row pgx.Row) (Parcel, error) {
 	var p Parcel
 	err := row.Scan(&p.ID, &p.TrackingNumber, &p.SenderName, &p.ReceiverName,
-		&p.Destination, &p.Status, &p.CreatedAt, &p.UpdatedAt)
+		&p.Destination, &p.Status, &p.CancelReason, &p.CreatedAt, &p.UpdatedAt)
 	return p, err
 }

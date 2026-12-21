@@ -9,6 +9,7 @@ export interface Parcel {
   receiver_name: string
   destination: string
   status: ParcelStatus
+  cancel_reason: string | null // มีค่าเฉพาะพัสดุที่ยกเลิก
   // backend คำนวณให้ตามกฎสถานะ หน้าเว็บจึงไม่ต้องเขียนกฎซ้ำ
   allowed_next_statuses: ParcelStatus[]
   created_at: string
@@ -71,10 +72,10 @@ export function createParcel(input: CreateParcelInput) {
   return request<Parcel>('/parcels', { method: 'POST', body: JSON.stringify(input) })
 }
 
-export function updateParcelStatus(id: number, status: ParcelStatus) {
+export function updateParcelStatus(id: number, status: ParcelStatus, reason?: string) {
   return request<Parcel>(`/parcels/${id}/status`, {
     method: 'PATCH',
-    body: JSON.stringify({ status }),
+    body: JSON.stringify({ status, reason }),
   })
 }
 

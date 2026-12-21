@@ -100,6 +100,9 @@ export default function ParcelDetailPage() {
             { key: 'destination', label: 'ที่อยู่', children: parcelData.destination },
             { key: 'created', label: 'สร้างเมื่อ', children: formatDate(parcelData.created_at) },
             { key: 'updated', label: 'แก้ไขล่าสุด', children: formatDate(parcelData.updated_at) },
+            ...(parcelData.cancel_reason
+              ? [{ key: 'reason', label: 'เหตุผลที่ยกเลิก', children: parcelData.cancel_reason }]
+              : []),
           ]}
         />
         <Typography.Title level={5} style={{ marginTop: 16 }}>เปลี่ยนสถานะ</Typography.Title>
