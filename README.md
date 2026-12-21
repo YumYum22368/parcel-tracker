@@ -1,6 +1,6 @@
 # Mini Parcel & Status Tracker
 
-ระบบบันทึกพัสดุและติดตามสถานะ สร้างพัสดุ ดูรายการแบบแบ่งหน้า กรองตามสถานะ และเปลี่ยนสถานะตามลำดับที่กำหนด
+ระบบบันทึกพัสดุและติดตามสถานะ สร้างพัสดุ ดูรายการแบบแบ่งหน้า ค้นหาด้วย Tracking ชื่อ หรือที่อยู่ กรองตามสถานะ และเปลี่ยนสถานะตามลำดับที่กำหนด
 
 ![หน้ารายการและเมนูของแต่ละแถว](docs/screenshots/menu.png)
 
@@ -75,7 +75,7 @@ docker run --rm -v "${PWD}/backend:/app" -w /app golang:1.27-alpine go test ./..
 | Method | Path | ทำอะไร |
 |---|---|---|
 | `POST` | `/parcels` | สร้างพัสดุ |
-| `GET` | `/parcels?page=1&page_size=10&status=PENDING` | ดึงรายการ |
+| `GET` | `/parcels?page=1&page_size=10&status=PENDING&q=สมชาย` | ดึงรายการ `q` ค้นใน Tracking ผู้ส่ง ผู้รับ และที่อยู่ |
 | `GET` | `/parcels/:id` | ดูรายละเอียด (ผ่าน cache) |
 | `PATCH` | `/parcels/:id/status` | เปลี่ยนสถานะ |
 

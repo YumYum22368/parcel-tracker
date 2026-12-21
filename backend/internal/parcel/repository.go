@@ -3,6 +3,7 @@ package parcel
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -63,19 +64,23 @@ func (r *PgRepository) Create(ctx context.Context, in CreateParcelInput, now tim
 	return p, tx.Commit(ctx)
 }
 
-func (r *PgRepository) List(ctx context.Context, status *Status, page, size int) ([]Parcel, int, error) {
+func (r *PgRepository) List(ctx context.Context, status *Status, query string, page, size int) ([]Parcel, int, error) {
 	// status เป็น nil จะกลายเป็น NULL เงื่อนไขจึงเป็นจริงทุกแถว เท่ากับไม่กรอง
-	const where = ` FROM parcels WHERE ($1::text IS NULL OR status = $1)`
+	// query ว่างได้ pattern "%%" ซึ่งตรงทุกแถว เท่ากับไม่ค้น
+	// shortcut: ILIKE '%...%' ใช้ index ไม่ได้ ต้องอ่านทุกแถว ถ้าข้อมูลถึงหลักแสนให้ใช้ pg_trgm index
+	const where = ` FROM parcels WHERE ($1::text IS NULL OR status = $1)
+		AND (tracking_number ILIKE $2 OR sender_name ILIKE $2 OR receiver_name ILIKE $2 OR destination ILIKE $2)`
+	pattern := "%" + escapeLike(query) + "%"
 
 	var total int
-	if err := r.pool.QueryRow(ctx, `SELECT count(*)`+where, status).Scan(&total); err != nil {
+	if err := r.pool.QueryRow(ctx, `SELECT count(*)`+where, status, pattern).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 
 	// เรียง id ต่อท้ายด้วย เผื่อ created_at เท่ากัน ลำดับจะได้ไม่สลับระหว่างหน้า
 	rows, err := r.pool.Query(ctx, `SELECT `+parcelColumns+where+`
-		ORDER BY created_at DESC, id DESC LIMIT $2 OFFSET $3`,
-		status, size, (page-1)*size)
+		ORDER BY created_at DESC, id DESC LIMIT $3 OFFSET $4`,
+		status, pattern, size, (page-1)*size)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -112,4 +117,10 @@ func scanParcel(row pgx.Row) (Parcel, error) {
 	err := row.Scan(&p.ID, &p.TrackingNumber, &p.SenderName, &p.ReceiverName,
 		&p.Destination, &p.Status, &p.CancelReason, &p.CreatedAt, &p.UpdatedAt)
 	return p, err
+}
+
+// escapeLike ใส่ \ หน้าอักขระพิเศษของ LIKE (\ ของ Postgres คือตัว escape ค่าเริ่มต้น)
+// ผู้ใช้พิมพ์ % หรือ _ จะได้ค้นตัวอักษรนั้นจริง ไม่กลายเป็น wildcard
+func escapeLike(s string) string {
+	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
 }

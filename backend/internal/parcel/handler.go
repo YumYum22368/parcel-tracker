@@ -8,7 +8,9 @@ import (
 	"log"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/labstack/echo/v4"
 )
@@ -24,8 +26,9 @@ var (
 // เป็น interface เพื่อให้เทสใส่ตัวจำลองแทน Postgres ได้
 type Repository interface {
 	Create(ctx context.Context, in CreateParcelInput, now time.Time) (Parcel, error)
-	// List กรองตาม status ถ้าเป็น nil แปลว่าเอาทุกสถานะ คืนรายการของหน้านั้นและจำนวนทั้งหมด
-	List(ctx context.Context, status *Status, page, size int) ([]Parcel, int, error)
+	// List กรองตาม status ถ้าเป็น nil แปลว่าเอาทุกสถานะ
+	// query ค้นใน tracking ผู้ส่ง ผู้รับ และที่อยู่ ค่าว่างแปลว่าไม่ค้น คืนรายการของหน้านั้นและจำนวนทั้งหมด
+	List(ctx context.Context, status *Status, query string, page, size int) ([]Parcel, int, error)
 	// Get คืน ErrNotFound ถ้าไม่มี id นี้
 	Get(ctx context.Context, id int64) (Parcel, error)
 	// UpdateStatus เปลี่ยนเฉพาะเมื่อสถานะใน DB ยังเป็น from ไม่งั้นคืน ErrStatusConflict
@@ -96,7 +99,12 @@ func (h *Handler) list(c echo.Context) error {
 		filter = &status
 	}
 
-	parcels, total, err := h.repo.List(c.Request().Context(), filter, page, size)
+	query := strings.TrimSpace(c.QueryParam("q"))
+	if utf8.RuneCountInString(query) > maxSearchLength {
+		return writeError(c, &ValidationError{Message: fmt.Sprintf("q ต้องยาวไม่เกิน %d ตัวอักษร", maxSearchLength)})
+	}
+
+	parcels, total, err := h.repo.List(c.Request().Context(), filter, query, page, size)
 	if err != nil {
 		return writeError(c, err)
 	}

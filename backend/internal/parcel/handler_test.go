@@ -20,6 +20,7 @@ type fakeRepo struct {
 	getCalls  int
 	createErr error
 	updateErr error
+	listQuery string // คำค้นที่ handler ส่งมาครั้งล่าสุด
 }
 
 func (r *fakeRepo) Create(_ context.Context, in CreateParcelInput, now time.Time) (Parcel, error) {
@@ -35,7 +36,8 @@ func (r *fakeRepo) Create(_ context.Context, in CreateParcelInput, now time.Time
 	return p, nil
 }
 
-func (r *fakeRepo) List(_ context.Context, _ *Status, page, _ int) ([]Parcel, int, error) {
+func (r *fakeRepo) List(_ context.Context, _ *Status, query string, page, _ int) ([]Parcel, int, error) {
+	r.listQuery = query
 	if page > 1 {
 		return nil, len(r.parcels), nil
 	}
@@ -211,7 +213,7 @@ func TestList_PageBeyondEndIsEmptyArray(t *testing.T) {
 
 func TestList_BadQuery(t *testing.T) {
 	e, _, _ := newTestAPI()
-	for _, q := range []string{"status=FOO", "page=0", "page_size=101"} {
+	for _, q := range []string{"status=FOO", "page=0", "page_size=101", "q=" + strings.Repeat("ก", 101)} {
 		wantError(t, send(e, http.MethodGet, "/parcels?"+q, ""), http.StatusBadRequest)
 	}
 }
@@ -327,5 +329,13 @@ func TestPatch_ReasonIgnoredForOtherStatuses(t *testing.T) {
 	wantOK(t, rec)
 	if got := decode[ParcelResponse](t, rec).CancelReason; got != nil {
 		t.Errorf("เหตุผลต้องเป็น null, ได้ %q", *got)
+	}
+}
+
+func TestList_PassesTrimmedSearch(t *testing.T) {
+	e, repo, _ := newTestAPI(StatusPending)
+	wantOK(t, send(e, http.MethodGet, "/parcels?q=%20A000001%20", ""))
+	if repo.listQuery != "A000001" {
+		t.Errorf("q = %q, want A000001", repo.listQuery)
 	}
 }

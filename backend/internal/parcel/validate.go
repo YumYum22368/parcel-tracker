@@ -12,6 +12,7 @@ const (
 	defaultPageSize = 10
 	maxPageSize     = 100
 	maxPage         = 1_000_000 // กันเลขหน้าใหญ่จนคำนวณ OFFSET แล้วล้น
+	maxSearchLength = 100
 )
 
 // ValidationError คือ error ที่เกิดจากผู้ใช้ส่งข้อมูลผิด handler จะตอบ 400

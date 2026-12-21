@@ -55,12 +55,13 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return body
 }
 
-export function listParcels(params: { page: number; pageSize: number; status?: ParcelStatus }) {
+export function listParcels(params: { page: number; pageSize: number; status?: ParcelStatus; q?: string }) {
   const query = new URLSearchParams({
     page: String(params.page),
     page_size: String(params.pageSize),
   })
   if (params.status) query.set('status', params.status)
+  if (params.q) query.set('q', params.q)
   return request<ParcelList>(`/parcels?${query}`)
 }
 
