@@ -1,0 +1,5 @@
+.superpowers/
+.env
+.claude/
+# เอกสารวางแผนงานส่วนตัว ไม่ส่งไปกับ repo
+docs/superpowers/
